@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: ep (ero power) · v1.2.8 · hash=f3e8e21bf983 · minShellApi=1 */
+/* UniPhone Runtime App Module: ep (ero power) · v1.2.8 · hash=b4d8526d290a · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("ep", { id: "ep", name: "ero power", version: "1.2.8", hash: "f3e8e21bf983", minShellApi: 1 }, function (__twEnv) {
+  reg("ep", { id: "ep", name: "ero power", version: "1.2.8", hash: "b4d8526d290a", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/ep.js ---- */
 /* ero power（契约 APP，新写）
@@ -33,7 +33,24 @@
   var st = { show: '', tip: '', bad: false };
 
   // 变量树里的法则；没有 ero_power 时返回 null
+  function catalog(S) {
+    if (!S?.资料库?.手机补充) return null;
+    for (var w=window,i=0;i<4;i++,w=w.parent) {
+      if (w.__mvkPowerDex) return w.__mvkPowerDex();
+      if (w===w.parent) break;
+    }
+    return null;
+  }
   function rules(S) {
+    var book=catalog(S);
+    if (book) {
+      const rules=book.map(r=>({...r,effect:r.on?r.live:r.effect}));
+      for(const [name,r] of Object.entries(S.ero_power||{})){
+        if(r?.开启===true&&!rules.some(row=>row.name===name))
+          rules.push({name,effect:r.效果,on:true,historyOnly:true});
+      }
+      return rules;
+    }
     var t = S && S[ROOT];
     if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
     return Object.keys(t).filter(function (k) { return t[k] && typeof t[k] === 'object'; })
@@ -73,20 +90,58 @@
       if (!list) return TW.ui.head('ero power', '', [], ctx.back) + TW.ui.empty('flame', '变量树里没有 ero_power', '这张卡还没带上 ero power 的变量，带上后（默认 11 条法则）就能在这里开关。');
       var n = list.filter(function (r) { return r.on; }).length;
       if (!list.length) return TW.ui.head('ero power', '', [], ctx.back) + TW.ui.empty('flame', '还没有法则', '卡作者可以在变量 ero_power 下加法则：每条 { 开启, 效果 }。');
-      return TW.ui.head('ero power', n ? n + ' 条生效' : '全部关闭', [], ctx.back) + hero(list, n, ctx) + TW.ui.status(st.tip, st.bad) +
+      return TW.ui.head('ero power', n ? n + ' 条生效' : '全部关闭', [], ctx.back) + hero(list, n, ctx) +
+        (ctx.S.资料库?.手机补充 ? TW.ui.btn('新建法则',ctx.act('edit'),'tonal','plus') : '') + TW.ui.status(st.tip, st.bad) +
         '<div class="ep-board">' + list.map(function (r) { return tile(r, ctx); }).join('') + '</div>';
     },
     // 点块弹出的完整效果：法则可能被正文改掉或删掉，按最新变量画
     overlay: function (ctx) {
+      if (st.form) {
+        var f=st.form;
+        return TW.ui.sheet(f.old?'编辑法则':'新建法则',[
+          {html:'<div class="nr-form"><label>名称<input data-ep="name" maxlength="60" '+(f.builtin?'readonly':'')+' value="'+esc(f.name)+'"></label><label>生效效果<textarea data-ep="effect" maxlength="3000" rows="5">'+esc(f.effect)+'</textarea></label></div>'},
+          {html:TW.ui.status(st.tip,st.bad)},
+          {icon:'check',label:'保存到本聊天图鉴',act:ctx.act('commit')}
+        ],ctx.act('close'));
+      }
       if (!st.show) return '';
       var r = (rules(ctx.S) || []).filter(function (x) { return x.name === st.show; })[0], close = ctx.act('close');
       if (!r) return TW.ui.sheet('法则', [{ icon: 'close', label: '这条法则已经不在变量里了', act: close }], close);
       return TW.ui.sheet(r.name, [
+        ...(r.historyOnly ? [{html:"<p>历史快照，关闭后不再列出。</p>"}] : ctx.S.资料库?.手机补充 ? [
+          {icon:'edit',label:'编辑法则',act:ctx.act('edit',r.name)},
+          {icon:r.builtin?'history':'trash',label:r.builtin?'恢复原版效果':(st.ask===r.name?'确认删除并关闭':'删除自定义法则'),act:ctx.act('drop',r.name)}
+        ] : []),
         { html: '<div class="ep-detail"' + (r.on ? ' data-on' : '') + '><span class="ep-ic">' + glyph(r.name) + '</span><div><b>' + (r.on ? '生效中' : '未开启') + '</b><p>' + esc(r.effect || '（这条法则没写效果）') + '</p></div></div>' },
-        { icon: r.on ? 'close' : 'check', label: r.on ? '关闭这条法则' : '开启这条法则', desc: '改的是变量 ero_power.' + r.name + '.开启，正文模型下一轮就按它写。', act: ctx.act('set', r.name, r.on ? '0' : '1'), tone: r.on ? 'danger' : '' },
+        { icon: r.on ? 'close' : 'check', label: r.on ? '关闭这条法则' : '开启这条法则', desc: ctx.S.资料库?.手机补充?'开启时将效果写入当前楼层，关闭后移除。':'改的是变量 ero_power.' + r.name + '.开启，正文模型下一轮就按它写。', act: ctx.act('set', r.name, r.on ? '0' : '1'), tone: r.on ? 'danger' : '' },
       ], close);
     },
+    mounted:function(ctx,el,layer){
+      layer?.querySelectorAll('[data-ep]').forEach(function(input){
+        input.oninput=function(){ if(st.form) st.form[input.dataset.ep]=input.value; };
+      });
+    },
     actions: {
+      edit:function(ctx,name){
+        var r=rules(ctx.S).find(x=>x.name===name);
+        st.tip='';st.form={old:r?.name||'',name:r?.name||'',effect:r?.effect||'',builtin:!!r?.builtin};
+      },
+      commit:function(ctx){
+        var f=st.form;
+        if(!f) return;
+        st.tip='';
+        TW.vars.set(['法则图鉴'],{op:'edit',old:f.old,name:f.name.trim(),effect:f.effect}).then(function(){
+          st.form=null;st.show='';ctx.render();
+        },function(e){st.bad=true;st.tip=e.message;ctx.render();});
+        return false;
+      },
+      drop:function(ctx,name){
+        var r=rules(ctx.S).find(x=>x.name===name);
+        if(!r) return;
+        if(!r.builtin && st.ask!==name){st.ask=name;return;}
+        st.show='';st.ask='';
+        return write(ctx,['法则图鉴'],{op:r.builtin?'restore':'delete',name:name});
+      },
       set: function (ctx, name, want) {
         if (!(rules(ctx.S) || []).some(function (x) { return x.name === name; })) return;
         return write(ctx, [ROOT, name, '开启'], want === '1');
@@ -100,9 +155,9 @@
         });
       },
       show: function (ctx, name) { st.show = name; },
-      close: function () { st.show = ''; },
+      close: function () { st.ask=''; st.form=null; st.show = ''; },
     },
-    leave: function () { st.show = ''; st.tip = ''; },
+    leave: function () { st.ask=''; st.form=null; st.show = ''; st.tip = ''; },
   });
 })();
 

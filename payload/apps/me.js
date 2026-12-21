@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: me (自身) · v1.2.8 · hash=6680e2a8b9ab · minShellApi=1 */
+/* UniPhone Runtime App Module: me (自身) · v1.2.8 · hash=c4fca5e8d848 · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("me", { id: "me", name: "自身", version: "1.2.8", hash: "6680e2a8b9ab", minShellApi: 1 }, function (__twEnv) {
+  reg("me", { id: "me", name: "自身", version: "1.2.8", hash: "c4fca5e8d848", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/me.js ---- */
 /* 自身（独立契约 APP · 由外壳迁出，保留 legacyChrome 顶栏与成长六维雷达） */
@@ -72,8 +72,8 @@
     } else {
       var moneyBits = [];
       if (u.现金 != null) moneyBits.push('现金 <b>' + esc(u.现金) + '</b>');
-      if (u.存款 != null && Number(u.存款) !== 0) moneyBits.push('存款 <b>' + esc(u.存款) + '</b>');
-      if (S.系统 && S.系统.积分 != null && Number(S.系统.积分) !== 0) moneyBits.push('积分 <b>' + esc(S.系统.积分) + '</b>');
+      if (u.存款 != null && (S.资料库?.手机补充 || Number(u.存款) !== 0)) moneyBits.push('存款 <b>' + esc(u.存款) + '</b>');
+      if (S.系统 && S.系统.积分 != null && (S.资料库?.手机补充 || Number(S.系统.积分) !== 0)) moneyBits.push('积分 <b>' + esc(S.系统.积分) + '</b>');
       if (!moneyBits.length && u.状态) moneyBits.push('<b>' + esc(u.状态) + '</b>');
       headBadge = moneyBits.length ? '<span class="ph-survival-points">' + '<span>' + moneyBits.join('</span><span>') + '</span>' + '</span>' : '';
     }
@@ -93,6 +93,10 @@
       h += statusItem(row.label || row.key, shown, value, row.level, row.status || '', row.key !== '体温');
     });
     h += '</div></section>';
+    if (S.资料库?.手机补充) {
+      const parts=[u.性别年龄,u.外貌身材,u.妆容,...Object.entries(u.体态||{}).map(([k,v])=>k+' '+v)].filter(Boolean);
+      if(parts.length)h+='<p class="tw-sheet-body">'+esc(parts.join(' · '))+'</p>';
+    }
     var meWr = isAppVisible('wardrobe') ? '<div class="tw-flow chd-tools" style="margin:0 0 10px"><button type="button" data-ph-act="chwardrobe:%E7%8E%A9%E5%AE%B6">' + TW.ui.glyph('hanger') + '<span>打开我的衣柜</span></button>' + (isAppVisible('paint') ? '<button type="button" data-ph-act="chpaint:portrait:%E7%8E%A9%E5%AE%B6">' + TW.ui.glyph('palette') + '<span>AI 绘坊</span></button>' : '') + '</div>' : '';
     return h + meWr + htoGrowthSummary(S) + htoUserDetails(S);
   }

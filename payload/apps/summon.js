@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: summon (抽卡与召唤) · v1.2.8 · hash=d131c0f8f71b · minShellApi=1 */
+/* UniPhone Runtime App Module: summon (抽卡与召唤) · v1.2.8 · hash=a84df81be167 · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("summon", { id: "summon", name: "抽卡与召唤", version: "1.2.8", hash: "d131c0f8f71b", minShellApi: 1 }, function (__twEnv) {
+  reg("summon", { id: "summon", name: "抽卡与召唤", version: "1.2.8", hash: "a84df81be167", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/summon.js ---- */
 /* 抽卡与召唤（契约 APP，完整实装孤岛 1.9.6 终端「抽卡与召唤」并对齐通用套件契约）
@@ -576,15 +576,17 @@ TW.summon = (function () {
     var c = obj(v.character || v);
     var name = cut(reqQuery.mode === 'targeted' && reqQuery.name ? reqQuery.name : (c.name || c.姓名), 30);
     if (!name) throw new Error('未生成有效的角色姓名，请点重试');
-    var outfitRaw = c.outfit || c.衣着;
+    var linked=!!S?.资料库?.手机补充;
+    var outfitRaw = c.outfit || c.衣着 || (linked ? {} : null);
     var outfit = (outfitRaw && typeof outfitRaw === 'object' && !Array.isArray(outfitRaw))
       ? outfitRaw
       : (text(outfitRaw) ? { 上装: cut(outfitRaw, 60) } : { 上装: '常服', 下装: '长裤', 鞋子: '便鞋' });
     var favor = Math.max(-100, Math.min(100, Math.round(num(c.favor != null ? c.favor : c.好感度))));
     return {
+      ...(linked ? {全面档案:obj(c.profile||c)} : {}),
       姓名: name,
-      性别: cut(c.gender || c.性别, 12) || '未知',
-      年龄: cut(c.age || c.年龄, 16) || '不详',
+      性别: cut(c.gender || c.性别, 12) || (linked?'':'未知'),
+      年龄: cut(c.age || c.年龄, 16) || (linked?'':'不详'),
       角色类型: '当前互动',
       羁绊标签: false,
       变量冻结: false,
@@ -593,7 +595,7 @@ TW.summon = (function () {
       同行状态: '同行',
       自我认知: cut(c.cognition || c.自我认知, 140),
       心声: cut(c.voice || c.心声, 100),
-      好感度: favor,
+      ...(linked && c.favor==null && c.好感度==null ? {} : {好感度:favor}),
       外貌描写: cut(c.appearance || c.外貌描写, 200),
       身高: cut(c.height || c.身高, 16),
       衣着: outfit,
@@ -601,10 +603,10 @@ TW.summon = (function () {
       状态: {
         姿态与交互: cut(c.action || obj(c.状态).姿态与交互, 80) || '刚刚回应召唤现身',
         当前状态: cut(c.mood || obj(c.状态).当前状态, 30) || '清醒',
-        体力值: 90,
+        ...(linked ? {} : {体力值: 90,
         饱腹值: 85,
         水分值: 85,
-        洁净值: 90,
+        洁净值: 90}),
       },
       备注: cut([reqQuery.source ? '来源：' + reqQuery.source : '', c.note || c.备注].filter(Boolean).join('；'), 220),
       登场引子: cut(c.intro || c.登场引子, 160),
@@ -1148,7 +1150,7 @@ TW.summon = (function () {
         generationId: genId,
         system: SYS_CHAR,
         messages: [{ role: 'user', content: JSON.stringify(payload) }],
-        maxTokens: 2000,
+        maxTokens: S?.资料库?.手机补充 ? 3200 : 2000,
       }));
     } catch (e) {
       req = Promise.reject(e);
@@ -1486,7 +1488,7 @@ TW.summon = (function () {
       h += '<article class="sm-char-card">' +
         '<div class="sm-char-top"><span class="sm-avatar">' + esc(ch.姓名.slice(0, 1)) + '</span>' +
           '<div class="sm-char-meta"><b>' + esc(ch.姓名) + '</b><small>' + esc([ch.性别, ch.年龄, ch.身份].filter(Boolean).join(' · ')) + '</small>' +
-            '<div class="sm-tags"><span>关系：' + esc(ch.与user的关系) + '</span><span>好感 ' + ch.好感度 + '</span><span>📍 ' + esc(ch.位置) + '</span></div></div></div>' +
+            '<div class="sm-tags"><span>关系：' + esc(ch.与user的关系) + '</span><span>好感 ' + (ch.好感度 ?? '未记录') + '</span><span>📍 ' + esc(ch.位置) + '</span></div></div></div>' +
         (ch.外貌描写 ? '<p class="sm-desc"><b>外貌：</b>' + esc(ch.外貌描写) + '</p>' : '') +
         (ch.自我认知 ? '<p class="sm-desc"><b>性格认知：</b>' + esc(ch.自我认知) + '</p>' : '') +
         (ch.心声 ? '<q class="sm-voice">' + esc(ch.心声) + '</q>' : '') +

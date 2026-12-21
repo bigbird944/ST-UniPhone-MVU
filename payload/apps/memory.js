@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: memory (近期事件) · v1.2.8 · hash=3460b8af98e1 · minShellApi=1 */
+/* UniPhone Runtime App Module: memory (近期事件) · v1.2.8 · hash=0d66d80a4be0 · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("memory", { id: "memory", name: "近期事件", version: "1.2.8", hash: "3460b8af98e1", minShellApi: 1 }, function (__twEnv) {
+  reg("memory", { id: "memory", name: "近期事件", version: "1.2.8", hash: "0d66d80a4be0", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/memory.js ---- */
 /* 近期事件 · MVU 记忆系统（星月 2.5.0 近期事件 10 字段 + 阶段归档压缩 + 记忆体检 + 世界搜索/事件生成）
@@ -204,6 +204,7 @@
         if (hit) return { ok: true, label: '已在当前角色世界书中检测到「近期事件」更新规则' };
       }
     } catch (e) {}
+    if (getStat()?.资料库?.手机补充) return {ok:true,label:'已连接资料库摘要，手机归档仅影响本聊天的事件视图'};
     return { ok: false, label: '未检测到世界书更新规则（可在 ST 插件面板勾选「MVU 记忆模块」一键补装）' };
   }
 

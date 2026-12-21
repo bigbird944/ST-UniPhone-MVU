@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: wardrobe (衣柜) · v1.2.8 · hash=fefd21fa17a7 · minShellApi=1 */
+/* UniPhone Runtime App Module: wardrobe (衣柜) · v1.2.8 · hash=41b4bb94c1fc · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("wardrobe", { id: "wardrobe", name: "衣柜", version: "1.2.8", hash: "fefd21fa17a7", minShellApi: 1 }, function (__twEnv) {
+  reg("wardrobe", { id: "wardrobe", name: "衣柜", version: "1.2.8", hash: "41b4bb94c1fc", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/wardrobe.js ---- */
 /* 衣柜（契约 APP，替代旧原型 legacy/wardrobe-app.js；验收标准见 对照/第二版/功能对照表.md 第四节）
@@ -719,6 +719,10 @@
     var S = getStat(), u = obj(S.user), pl = obj(S.player), c = obj(charRecord(S, st.owner).rec);
     // 主角资料在 user 下（性别年龄 / 身份背景 / 外貌身材），孤岛另有 player；角色读兼容分组
     var prof = st.owner === PLAYER ? { 性别: u.性别年龄 || pl.sex || '', 身份: u.身份背景 || '', 外貌: u.外貌身材 || pl.appearance || '' } : { 性别: c.性别 || '', 身份: c.身份 || '', 外貌: c.外貌描写 || c.外貌 || '' };
+    if(S.资料库?.手机补充) {
+      var person=st.owner===PLAYER ? S.资料库.主角 : c;
+      Object.assign(prof,{身份:person.身份,外貌:person.外貌||person.外貌描写,体态:person.体态,风格:person.风格,存在类型:person.存在类型,妆容:person.妆容});
+    }
     var id = 'tw.wardrobe.' + d.kind + '.' + Date.now().toString(36);
     d.reqSlot = d.kind === 'item' ? d.slot : ''; d.owner = st.owner; d.scope = chatScopeId();
     var payload = { kind: d.kind, owner: Object.assign({ name: st.owner }, prof), current: current(S, st.owner), slot: d.reqSlot, brief: d.brief, constraints: d.tags, options: DIMS.reduce(function (o, x) { o[x.key] = x.opts; return o; }, {}) };

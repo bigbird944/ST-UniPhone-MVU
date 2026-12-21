@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: ch (角色档案) · v1.2.8 · hash=96d9695d72e3 · minShellApi=1 */
+/* UniPhone Runtime App Module: ch (角色档案) · v1.2.8 · hash=5a0a16e64a68 · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("ch", { id: "ch", name: "角色档案", version: "1.2.8", hash: "96d9695d72e3", minShellApi: 1 }, function (__twEnv) {
+  reg("ch", { id: "ch", name: "角色档案", version: "1.2.8", hash: "5a0a16e64a68", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/ch.js ---- */
 /* 角色档案（独立契约 APP · 由外壳迁出，保留 legacyChrome 顶栏、立绘大图与重命名/删除浮层） */
@@ -42,7 +42,7 @@
       + '<div class="chd-id"><div class="chd-name"><b>' + esc(chdKnown(c.姓名) ? chdText(c.姓名) : nm) + '</b>' + (c.在线 === true ? '<i class="chd-online" role="img" aria-label="在线"></i>' : '')
       + '<button type="button" class="chd-bond" data-ph-bond="' + token + '" data-active="' + (bond ? '1' : '0') + '" aria-pressed="' + bond + '" title="' + (bond ? '解除羁绊' : '加入羁绊') + '"' + (busy ? ' disabled' : '') + '>' + TW.ui.glyph('heart') + '<span>' + (busy ? '正在保存…' : bond ? '羁绊' : '加入羁绊') + '</span></button></div>'
       + (who ? '<p class="chd-who">' + esc(who) + '</p>' : '') + (chips ? '<div class="chd-chips">' + chips + '</div>' : '')
-      + (where ? '<p class="chd-where">' + TW.ui.glyph('pin') + '<span>' + esc(where) + '</span></p>' : '') + chdLadder(n(c.好感度)) + '</div></section>';
+      + (where ? '<p class="chd-where">' + TW.ui.glyph('pin') + '<span>' + esc(where) + '</span></p>' : '') + (fullProfile ? chdKv('好感', Number.isFinite(c.好感度) ? c.好感度 : '未记录') : chdLadder(n(c.好感度))) + '</div></section>';
   }
   function chdActions(nm, c) {
     var token = encodeURIComponent(nm), go = String(c.同行状态 || ''), big = phPortraitLarge(nm);
@@ -103,7 +103,7 @@
 
   function charCard(nm, c) {
     function known(v) { return chdKnown(v) ? chdText(v) : ''; }
-    var token = encodeURIComponent(nm), fav = Math.max(0, Math.min(1000, n(c.好感度))), bond = c.羁绊标签 === true, st = String(c.同行状态 || '').trim(), age = known(c.年龄), src = mediaSrc(nm, 'avatar', 'normal'), open = ' data-ph-act="chsel:' + token + '"';
+    var token = encodeURIComponent(nm), fav = fullProfile ? (Number.isFinite(c.好感度) ? c.好感度 : '未记录') : Math.max(0, Math.min(1000, n(c.好感度))), bond = c.羁绊标签 === true, st = String(c.同行状态 || '').trim(), age = known(c.年龄), src = mediaSrc(nm, 'avatar', 'normal'), open = ' data-ph-act="chsel:' + token + '"';
     var status = st === '同行' ? ['同行中', 'ok'] : st === '驻守据点' ? ['驻守据点', 'accent'] : st === '失联' ? ['失联', 'danger'] : [known(st) || '未同行', 'blue'];
     var where = known(c.位置) || (known(c.最后已知位置) ? '最后见于 ' + known(c.最后已知位置) : ''), note = known(c.心声) ? '「' + known(c.心声) + '」' : known(c.与user的关系);
     function btn(label, verb, icon, state, now) {
@@ -111,19 +111,21 @@
       return '<button type="button" class="ph-ui-chip dc-btn" data-ph-act="chdream:' + verb + ':' + token + '"' + (curSt ? ' disabled aria-current="true"' : '') + '>' + TW.ui.glyph(curSt ? 'check' : icon) + (curSt ? now : label) + '</button>';
     }
     return '<article class="dc-card dc-person"><span class="dc-avatar dc-avatar-lg"' + open + '>' + (src ? '<img src="' + esc(src) + '" alt="' + esc(nm) + '头像">' : '<b>' + mediaInitial(nm) + '</b>') + '</span><div class="dc-person-main"' + open + '><div class="dc-person-head"><strong>' + esc(nm) + '</strong>' + (age ? '<small>' + esc(/^\d+$/.test(age) ? age + ' 岁' : age) + '</small>' : '') + (bond ? '<i class="ti ti-heart-filled" style="color:#c25a82"></i>' : '') + '<span class="dc-tag" data-dc-tone="' + status[1] + '">' + esc(status[0]) + '</span></div>'
-      + '<p class="dc-person-line">' + esc(known(c.身份) || '身份未记录') + (where ? '<span class="chl-where">' + TW.ui.glyph('pin') + esc(where) + '</span>' : '') + '</p><div class="dc-affinity"><span>好感 · ' + chFavLv(fav) + '</span><span class="dc-meter" data-dc-tone="accent"><i style="width:' + (fav / 10) + '%"></i></span><b>' + fav + '</b></div>' + (note ? '<p class="dc-person-note">' + esc(note) + '</p>' : '') + '</div>'
+      + '<p class="dc-person-line">' + esc(known(c.身份) || '身份未记录') + (where ? '<span class="chl-where">' + TW.ui.glyph('pin') + esc(where) + '</span>' : '') + '</p><div class="dc-affinity"><span>好感' + (fullProfile ? '' : ' · ' + chFavLv(fav)) + '</span><span class="dc-meter" data-dc-tone="accent"><i style="width:' + (fullProfile ? (Number.isFinite(fav) ? (fav + 100) / 2 : 0) : fav / 10) + '%"></i></span><b>' + fav + '</b></div>' + (note ? '<p class="dc-person-note">' + esc(note) + '</p>' : '') + '</div>'
       + '<div class="dc-row-actions">' + btn('邀请同行', 'follow', 'users', '同行', '同行中') + btn('留驻此处', 'stay', 'pin', '留驻', '留驻中') + btn('带回据点', 'home', 'home', '驻守据点', '驻守中') + '</div></article>';
   }
 
   function rosterRow(nm, c) {
     function known(v) { return chdKnown(v) ? chdText(v) : ''; }
-    var fav = Math.max(0, Math.min(1000, n(c.好感度))), src = mediaSrc(nm, 'avatar', 'normal'), age = known(c.年龄);
+    var fav = fullProfile ? (Number.isFinite(c.好感度) ? c.好感度 : '未记录') : Math.max(0, Math.min(1000, n(c.好感度))), src = mediaSrc(nm, 'avatar', 'normal'), age = known(c.年龄);
     var tag = c.羁绊标签 === true ? ['羁绊', 'accent'] : c.变量冻结 === true ? ['已冻结', ''] : /^已知/.test(String(c.角色类型 || '')) ? ['已知', 'blue'] : ['当前互动', 'ok'];
     var line = [known(c.身份), age ? (/^\d+$/.test(age) ? age + ' 岁' : age) : '', known(c.与user的关系)].filter(Boolean).join(' · ');
-    return '<button type="button" class="chl-row" data-ph-act="chsel:' + encodeURIComponent(nm) + '"><span class="dc-avatar">' + (src ? '<img src="' + esc(src) + '" alt="">' : '<b>' + mediaInitial(nm) + '</b>') + '</span><span class="chl-row-main"><span class="chl-row-head"><b>' + esc(nm) + '</b><span class="dc-tag"' + (tag[1] ? ' data-dc-tone="' + tag[1] + '"' : '') + '>' + tag[0] + '</span></span>' + (line ? '<small>' + esc(line) + '</small>' : '') + '</span><span class="chl-row-fav"><b>' + fav + '</b><small>' + chFavLv(fav) + '</small></span></button>';
+    return '<button type="button" class="chl-row" data-ph-act="chsel:' + encodeURIComponent(nm) + '"><span class="dc-avatar">' + (src ? '<img src="' + esc(src) + '" alt="">' : '<b>' + mediaInitial(nm) + '</b>') + '</span><span class="chl-row-main"><span class="chl-row-head"><b>' + esc(nm) + '</b><span class="dc-tag"' + (tag[1] ? ' data-dc-tone="' + tag[1] + '"' : '') + '>' + tag[0] + '</span></span>' + (line ? '<small>' + esc(line) + '</small>' : '') + '</span><span class="chl-row-fav"><b>' + fav + '</b><small>' + (fullProfile ? '好感' : chFavLv(fav)) + '</small></span></button>';
   }
 
+  var fullProfile = false;
   function appCH(S) {
+    fullProfile = S.资料库?.手机补充?.角色档案版 === 2;
     var cs = S.角色档案 || {};
     if (chSel && cs[chSel]) return chDetail(chSel, cs[chSel]);
     var all = keys(cs);

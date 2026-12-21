@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: zb (直播) · v1.2.8 · hash=0975340b5865 · minShellApi=1 */
+/* UniPhone Runtime App Module: zb (直播) · v1.2.8 · hash=506bd36f70fb · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("zb", { id: "zb", name: "直播", version: "1.2.8", hash: "0975340b5865", minShellApi: 1 }, function (__twEnv) {
+  reg("zb", { id: "zb", name: "直播", version: "1.2.8", hash: "506bd36f70fb", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/zb.js ---- */
 /* 直播（契约 APP，替代神豪移植的 appLive）
@@ -317,7 +317,7 @@
     TW.vars.set(['角色档案', name], function (cur) {
       if (cur !== undefined) return cur; // 已有同名的人：原样写回，不改 Ta
       made = true;
-      var c = { 角色类型: '普通角色', 身份: sc && sc.身份 ? sc.身份 : '主播' + (r.type ? '（' + r.type + '）' : ''), 与user的关系: '直播间认识', 好感度: 0, 位置: '线上', 状态: { 当前状态: '直播中' }, 已知: true, 在线: true,
+      var c = { 角色类型: '普通角色', 身份: sc && sc.身份 ? sc.身份 : '主播' + (r.type ? '（' + r.type + '）' : ''), 与user的关系: '直播间认识', ...(getStat()?.资料库?.手机补充 ? {} : {好感度:0}), 位置: '线上', 状态: { 当前状态: '直播中' }, 已知: true, 在线: true,
         来历: (sc ? '星探档案里的人；' : '') + '在直播间《' + r.title + '》加的联系方式' };
       if (r.gender) c.性别 = r.gender;
       return c;

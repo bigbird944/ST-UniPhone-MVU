@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: hx (幽讯) · v1.2.8 · hash=deda06d9748f · minShellApi=1 */
+/* UniPhone Runtime App Module: hx (幽讯) · v1.2.8 · hash=84bcba85a31d · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("hx", { id: "hx", name: "幽讯", version: "1.2.8", hash: "deda06d9748f", minShellApi: 1 }, function (__twEnv) {
+  reg("hx", { id: "hx", name: "幽讯", version: "1.2.8", hash: "84bcba85a31d", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/hx.js ---- */
 /* 幽讯（契约 APP，替代外壳的 appHX / chatThread / chatGroupEditor / 原生 dialog 转账）
@@ -196,9 +196,9 @@
 
   function activeChars(S) {
     var cs = obj(S && S.角色档案);
-    return Object.keys(cs).filter(function (k) { return obj(cs[k]).变量冻结 !== true; }).slice(0, 14).map(function (k) {
+    return Object.keys(cs).filter(function (k) { return obj(cs[k]).变量冻结 !== true && (!S.资料库?.手机补充 || cs[k].可联系!==false); }).slice(0, 14).map(function (k) {
       var c = obj(cs[k]);
-      return { name: k, 身份: str(c.身份, 30), 关系: str(c.与user的关系, 24), 好感度: Math.round(num(c.好感度)), 状态: str(obj(c.状态).当前状态 || (typeof c.状态 === 'string' ? c.状态 : ''), 40) };
+      return { name: k, 身份: str(c.身份, 30), 关系: str(c.与user的关系, 24), 好感度: S.资料库?.手机补充 ? c.好感度 : Math.round(num(c.好感度)), ...(S.资料库?.手机补充 ? {风格:c.风格,态度:c.关系?.[S.user?.姓名]?.态度} : {}), 状态: str(obj(c.状态).当前状态 || (typeof c.状态 === 'string' ? c.状态 : ''), 40) };
     });
   }
 
@@ -340,7 +340,7 @@
     if (failed.kind === 'single' ? !characterAvailable(S, failed.key) : (!characterValidGroup(group, S) || JSON.stringify(group.members) !== JSON.stringify(failed.groupMembers))) {
       chatTipText = '角色或群成员已变化，暂存回复不能保存'; chatTipBad = true; return;
     }
-    var cur = chatStore, had = Object.prototype.hasOwnProperty.call(cur.threads, failed.key), saved = cur.threads[failed.key] || { messages: [] };
+    if(!canSendCheck(failed.kind,failed.key,group?.members).ok){chatTipText='暂时无法联系';chatTipBad=true;return;} var cur = chatStore, had = Object.prototype.hasOwnProperty.call(cur.threads, failed.key), saved = cur.threads[failed.key] || { messages: [] };
     if (JSON.stringify(saved) !== failed.savedSignature) { chatTipText = '聊天记录已变化，暂存回复不能直接写入'; chatTipBad = true; return; }
     cur.threads[failed.key] = { messages: (saved.messages || []).concat([failed.message]).slice(-40), updatedAt: failed.message.at };
     try { persistChatStore(); chatFailedReply = null; chatTipText = ''; chatTipBad = false; }
@@ -700,7 +700,7 @@
         var c = obj(cs[nm]), th = store.threads[nm] || {}, msgs = th.messages || [], last = msgs[msgs.length - 1];
         var draft = String(store.drafts[nm] || '').trim(), pend = chatPending && chatPending.role === nm && chatPending.scope === chatScope;
         var preview = pend ? '正在输入…' : draft ? ('[草稿] ' + draft) : last ? ((last.role === 'user' ? '我：' : '') + last.text) : (text(c.身份) || '点击开始聊天');
-        var fav = chFavLv(n(c.好感度));
+        var fav = (S.资料库?.手机补充?.角色档案版 === 2 ? (text(c.与user的关系) || (Number.isFinite(c.好感度) ? '好感 ' + c.好感度 : '未记录')) : chFavLv(n(c.好感度)));
         h += '<button type="button" class="hx-row" data-ph-act="' + ctx.act('open', nm) + '">' + avatarHtml(nm, S) +
           '<span class="hx-row-main"><span class="hx-row-top"><b>' + esc(contactName(nm, S)) + '</b>' + (c.羁绊标签 === true ? '<span class="hx-bond">' + TW.ui.glyph('heart') + '</span>' : '') +
             '<em class="hx-lv">' + esc(fav) + '</em><time>' + esc(relTime(th.updatedAt)) + '</time></span>' +
@@ -774,7 +774,7 @@
       kind === 'single' ? TW.ui.iconBtn('user', '查看角色档案', ctx.act('profile', key)) : TW.ui.iconBtn('users', '管理群聊', ctx.act('ask', 'grp', group.id)),
       TW.ui.iconBtn('more', '会话更多操作', ctx.act('ask', 'menu', key)),
     ];
-    var sub = kind === 'group' ? (group.members.length + ' 人群聊') : (text(c.身份) || chFavLv(n(c.好感度)));
+    var sub = kind === 'group' ? (group.members.length + ' 人群聊') : (text(c.身份) || (S.资料库?.手机补充?.角色档案版 === 2 ? (text(c.与user的关系) || (Number.isFinite(c.好感度) ? '好感 ' + c.好感度 : '未记录')) : chFavLv(n(c.好感度))));
     var h = '<div class="hx-thread ph-chat-modern">';
     h += TW.ui.head(name, sub, rightBtns, ctx.back ? ctx.act('back') : '');
     h += TW.ui.status(st.tip, st.bad);

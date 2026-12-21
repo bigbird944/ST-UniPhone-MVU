@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: nr (星探) · v1.2.8 · hash=4d56074f881d · minShellApi=1 */
+/* UniPhone Runtime App Module: nr (星探) · v1.2.8 · hash=04102698f3c8 · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("nr", { id: "nr", name: "星探", version: "1.2.8", hash: "4d56074f881d", minShellApi: 1 }, function (__twEnv) {
+  reg("nr", { id: "nr", name: "星探", version: "1.2.8", hash: "04102698f3c8", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/nr.js ---- */
 /* 星探（契约 APP，替代神豪移植的 appNR）
@@ -110,18 +110,62 @@
   }
   // 档案：lore = 玩家选了写进本聊天的世界书；shield = 两个递归开关（in 不被别的条目带出、out 不带出别的条目，照原版默认都开）；
   // grow = 参与成长；cursor = 成长读到哪一楼（下一次从这一楼读，null = 从最近一段开始）；base = 上次成长时的变量快照；content0 = 初始人设（恢复用）
+  function firstObject(text) {
+    const source=String(text);
+    let start=-1,depth=0,quoted=false,escape=false;
+    for(let i=0;i<source.length;i++){
+      const ch=source[i];
+      if(start<0){if(ch==='{'){start=i;depth=1;}continue;}
+      if(escape){escape=false;continue;}
+      if(quoted&&ch.charCodeAt(0)===92){escape=true;continue;}
+      if(ch==='"'){quoted=!quoted;continue;}
+      if(quoted)continue;
+      if(ch==='{')depth++;
+      if(ch==='}'&&!--depth){
+        const raw=source.slice(start,i+1);
+        try{const p=JSON.parse(raw);if(p.name||p.profile||p.content)return raw;}catch{}
+        start=-1;
+      }
+    }
+    return '';
+  }
+  function syncStory(c,previous){
+    if(!getStat()?.资料库?.手机补充 || previous===c.content)return;
+    const before=dossier(previous),current=dossier(c.content);
+    const profile=Object.fromEntries(Object.entries(current).filter(([k,v])=>JSON.stringify(before[k])!==JSON.stringify(v)));
+    if(Object.keys(profile).length) TW.vars.set(['星探建档'],{source:c.id,growth:true,before,profile})
+      .catch(e=>{tip('小传已保存，角色同步失败。'+e.message,true);TW.redraw('nr');});
+  }
+  function dossier(content, seed) {
+    var p=Object.assign({},obj(seed));
+    var fields={身份:'身份',年龄:'年龄或存在时长',种族:'种族或类别',外貌:'外貌',职业:'职业',出身:'出身',身高:'身高'};
+    var traits={性格标签:'性格特征',表达口吻:'风格',为人处世:'风格',观念分寸:'观念',习惯性动作:'习惯',日常装扮:'风格'};
+    String(content||'').split(/\r?\n/).forEach(function(line){
+      var m=/^\s*([^:：]+)[:：]\s*(.+)/.exec(line);
+      if(!m) return;
+      var key=m[1].trim(),v=m[2].trim();
+      if (!v || /^(未知|不详|不适用|无)$/.test(v)) return;
+      if(key==='身高' && !seed?.体态?.身高) p.体态=Object.assign({},obj(p.体态),{身高:v});
+      else if(Object.hasOwn(fields,key) && key!=='身高' && !p[fields[key]]) p[fields[key]]=v;
+      else if(Object.hasOwn(traits,key)){
+        var k=traits[key],类别=({表达口吻:'语言',为人处世:'行事',日常装扮:'穿搭'})[key]||'';
+        if(!arr(seed?.[k]).some(x=>x?.名称===key))p[k]=arr(p[k]).filter(x=>x?.名称!==key||x?.类别!==类别).concat({名称:key,类别,说明:v});
+      }
+    });
+    return p;
+  }
   function normChar(c, i) {
     c = obj(c); var name = str(c.name, 20), content = body(c.content);
     if (!name || !content) return null;
     var sh = obj(c.shield), at = Math.max(0, num(c.at));
     return { id: contentSafeId(c.id, 'nr.' + i), name: name, gender: c.gender === '男' || c.gender === '女' ? c.gender : str(c.gender, 4), keywords: keywords(c.keywords, name),
-      content: content, content0: body(c.content0) || content, truncated: c.truncated === true, lore: c.lore === true, shield: { in: sh.in !== false, out: sh.out !== false },
+      profile:obj(c.profile), content: content, content0: body(c.content0) || content, truncated: c.truncated === true, lore: c.lore === true, shield: { in: sh.in !== false, out: sh.out !== false },
       grow: c.grow !== false, cursor: c.cursor == null || c.cursor === '' ? null : Math.max(0, Math.round(num(c.cursor))), base: flat(c.base),
       ledger: arr(c.ledger).map(normEntry).filter(Boolean).slice(-LEDGER_MAX), at: at, updatedAt: Math.max(at, num(c.updatedAt)), deletedAt: Math.max(0, num(c.deletedAt)) };
   }
   function normCard(c) {
     c = obj(c); var name = str(c.name, 20), content = body(c.content);
-    return name && content ? { name: name, gender: c.gender === '男' || c.gender === '女' ? c.gender : str(c.gender, 4), keywords: keywords(c.keywords, name), content: content, truncated: c.truncated === true } : null;
+    return name && content ? { name: name, gender: c.gender === '男' || c.gender === '女' ? c.gender : str(c.gender, 4), profile:obj(c.profile), keywords: keywords(c.keywords, name), content: content, truncated: c.truncated === true } : null;
   }
   // 对话：saved = 这份档案存成了哪个档案 id
   function normMsg(m) {
@@ -318,7 +362,7 @@
   function parseCard(text, fallback) {
     var name = '', gender = '', kws = [], content = '', m = /<CharacterCard>[\s\S]*?(?:<\/CharacterCard>|$)/i.exec(text);
     if (m) { content = body(m[0]); if (!/<\/CharacterCard>$/i.test(content)) content += '\n</CharacterCard>'; }
-    var js = (/```json\s*([\s\S]*?)\s*```/i.exec(text) || [])[1] || (/\{[\s\S]*?\}/.exec(text) || [])[0] || '';
+    var js = firstObject(text);
     if (js) {
       try { var p = obj(JSON.parse(js)); name = str(p.name, 20); gender = str(p.gender, 4); kws = arr(p.keywords); if (!content && p.content) content = body(p.content); }
       catch (e) { name = str((/"name"\s*:\s*"([^"]+)"/.exec(js) || [])[1], 20); gender = str((/"gender"\s*:\s*"([^"]+)"/.exec(js) || [])[1], 4); kws = String((/"keywords"\s*:\s*\[([\s\S]*?)\]/.exec(js) || [])[1] || '').split(',').map(function (x) { return x.replace(/["'\s]/g, ''); }); }
@@ -326,7 +370,8 @@
     if (!content) { var rest = text.replace(/```json[\s\S]*?```/gi, '').trim(); if (/角色概念\s*[:：]|基础属性\s*[:：]/.test(rest)) content = '<CharacterCard>\n' + body(rest) + '\n</CharacterCard>'; }
     if (!name && content) name = str((/姓名\s*[:：]\s*([^\n]+)/.exec(content) || [])[1], 20);
     name = name || fallback;
-    return name && content.length > 50 ? normCard({ name: name, gender: /男/.test(gender) ? '男' : /女/.test(gender) ? '女' : gender, keywords: kws, content: content }) : null;
+    if (!content && name && Object.keys(obj(p?.profile)).length) content = "<CharacterCard>\n姓名："+name+"\n"+Object.entries(p.profile).map(([k,v])=>k+"："+(typeof v==="string"?v:JSON.stringify(v))).join("\n")+"\n</CharacterCard>";
+    return name && (content.length > 50 || Object.keys(obj(p?.profile)).length) ? normCard({ profile:obj(p?.profile), name: name, gender: /男/.test(gender) ? '男' : /女/.test(gender) ? '女' : gender, keywords: kws, content: content }) : null;
   }
   // 回复里档案之外的话（推敲时模型自己出了档案，或整合时多说了几句）
   function chatter(text) { return body(text.replace(/```json[\s\S]*?```/gi, '').replace(/<CharacterCard>[\s\S]*?(?:<\/CharacterCard>|$)/i, '')).slice(0, 4000); }
@@ -393,7 +438,7 @@
     var target = base || clash, now = Date.now(), fresh = !target;
     if (fresh) { target = { id: 'nr.' + now.toString(36) + '.' + Math.floor(Math.random() * 1296).toString(36), lore: mode === 'lore', grow: true, cursor: null, ledger: [], at: now }; s.chars.push(target); }
     else if (mode === 'lore') target.lore = true;
-    target.name = c.name; target.gender = c.gender; target.keywords = c.keywords; target.content = c.content; target.content0 = c.content; target.truncated = c.truncated; target.updatedAt = now;
+    target.name = c.name; target.gender = c.gender; target.keywords = c.keywords; target.content = c.content; target.profile=c.profile; target.content0 = c.content; target.truncated = c.truncated; target.updatedAt = now;
     m.saved = target.id; s.talk.base = target.id; st.ask = null;
     if (!keep(s)) return false;
     var savedChar = find(load().chars, target.id) || target;
@@ -582,8 +627,7 @@
         return askGrow(b, gid, gid + '.' + segs + '.' + gi, sys(s2, 'grow'), growPrompt(seg, grp)).then(function (v) {
           if (!st.gen || st.gen.id !== gid) return;
           if (scope !== chatScopeId()) throw new Error('聊天已切换，这段的结果没记');
-          commit(v, grp, to);
-          return one();
+          return Promise.resolve(commit(v,grp,to)).then(one);
         }, function (e) { if (!st.gen || st.gen.id !== gid) return; st.halt = { from: from, to: to, only: only || '', tail: !!tail, reason: growWhy(e) }; });
       }
       return one();
@@ -591,7 +635,7 @@
     // 记一组的结果：同一个人在回复里出现几行的先合并（每段上限、同一字段只改一次都按人算）；名字对不上档案名时按关键词认；这一组的人推过这段
     function commit(v, grp, to) {
       var s3 = load(); if (!s3) throw new Error('星探记录存储暂时不可用');
-      var cap = s3.settings.cap, touched = [], got = {};
+      var sync=[], cap = s3.settings.cap, touched = [], got = {};
       arr(v.characters).forEach(function (row) {
         row = obj(row); var nm = str(row.name, 20), h = grp.filter(function (x) { return x.c.name === nm; })[0] || grp.filter(function (x) { return x.c.keywords.indexOf(nm) >= 0; })[0];
         if (h) got[h.c.id] = (got[h.c.id] || []).concat(arr(row.changes));
@@ -601,7 +645,13 @@
         var changes = normChanges(got[c.id] || []);
         if (changes.length) {
           var r = apply(c, changes, h.from, to, cap);
-          if (r.applied) { c.content = r.content; c.updatedAt = Date.now(); touched.push(c.id); rows[c.name] = (rows[c.name] || 0) + r.applied; done += r.applied; }
+          if (r.applied) {
+            if (getStat()?.资料库?.手机补充) {
+              var before=dossier(c.content),after=dossier(r.content);
+              var profile=Object.fromEntries(Object.entries(after).filter(([k,x])=>JSON.stringify(before[k])!==JSON.stringify(x)));
+              if(Object.keys(profile).length) sync.push({growth:true,source:c.id,before:before,profile:profile});
+            }
+            c.content = r.content; c.updatedAt = Date.now(); touched.push(c.id); rows[c.name] = (rows[c.name] || 0) + r.applied; done += r.applied; }
           c.ledger = trimLedger(c.ledger.concat(r.ledger));
         }
         if (Object.keys(h.now).length) c.base = h.now;
@@ -610,6 +660,7 @@
       if (!keep(s3)) throw new Error('成长记录没存上');
       var lore = s3.chars.filter(function (c) { return c.lore && touched.indexOf(c.id) >= 0; }).map(function (c) { return c.id; });
       if (lore.length) project(lore);
+      return sync.reduce((prev,x)=>prev.then(()=>TW.vars.set(['星探建档'],x)),Promise.resolve());
     }
     // 没人出场的段只推水位，攒到要送模型或跑完时一次存（长聊天不至于每段都写一次存储）
     function flush() { if (skipTo < 0) return; var s4 = load(); if (!s4) throw new Error('星探记录存储暂时不可用'); advance(s4, who, skipTo); skipTo = -1; if (!keep(s4)) throw new Error('成长水位没存上'); }
@@ -781,7 +832,8 @@
     h += TW.ui.status(st.tip, st.bad) + genBar(ctx) + haltBar(ctx);
     return h + '<div class="nr-detail"><div class="nr-main">' + loreBox(ctx, c) + growBox(ctx, c) + '</div><div class="nr-side"><section class="nr-box"><h2>档案</h2>' +
       '<p class="nr-kw">' + c.keywords.map(function (k) { return '<em>' + esc(k) + '</em>'; }).join('') + '</p>' + (c.truncated ? '<p class="nr-warn">这份档案整合时被截断了，末尾可能缺字段</p>' : '') + sheetHtml(c.content) +
-      '<div class="nr-acts">' + TW.ui.btn('拿去和档案员调整', ctx.act('tune', c.id), 'tonal', 'sparkles', { disabled: !!st.gen }) +
+      '<div class="nr-acts">' + (ctx.S?.资料库?.手机补充 ? TW.ui.btn('加入当前世界',ctx.act('joinworld',c.id),'filled','plus',{disabled:!!st.gen||c.truncated}) : '') +
+      TW.ui.btn('拿去和档案员调整', ctx.act('tune', c.id), 'tonal', 'sparkles', { disabled: !!st.gen }) +
         TW.ui.btn('传创意工坊', ctx.act('towork', c.id), 'tonal', 'upload', { disabled: !!st.gen }) + '</div></section></div></div>';
   }
   function trashView(ctx, s) {
@@ -869,6 +921,14 @@
       return '';
     },
     actions: {
+      joinworld:function(ctx,id){
+        var c=find(load()?.chars,id);
+        if(!c || c.truncated || st.gen) return;
+        TW.vars.set(['星探建档'],{source:c.id,name:c.name,profile:dossier(c.content,c.profile)}).then(function(){
+          tip('已加入当前世界，未设为在场或同行');ctx.render();
+        },function(e){tip(e.message,true);ctx.render();});
+        return false;
+      },
       home: function () { st.char = ''; st.trash = false; tip(''); },
       open: function (ctx, id) { st.char = id; st.trash = false; tip(''); },
       trash: function () { st.trash = true; st.char = ''; tip(''); },
@@ -933,14 +993,14 @@
         var h = fieldAt(c.content, g.field);
         if (!g.before) { tip('这条记录没有原文，不能撤销', true); return; }
         if (!h || !same(h.p.value, g.after)) { tip('「' + g.field + '」这一行之后又改过，不能单独撤销', true); return; }
-        c.content = setField(c.content, g.field, g.before); g.undone = true; c.updatedAt = Date.now();
-        if (keep(s)) { tip('撤销了「' + g.field + '」的改写', false); if (c.lore) project([id]); }
+        var previousStory=c.content; c.content = setField(c.content, g.field, g.before); g.undone = true; c.updatedAt = Date.now();
+        if (keep(s)) { syncStory(c,previousStory); tip('撤销了「' + g.field + '」的改写', false); if (c.lore) project([id]); }
       },
       drop: function (ctx, id, gid) { var s = load(), c = s && find(s.chars, id); if (!c) return; c.ledger = c.ledger.filter(function (g) { return g.id !== gid; }); if (keep(s)) tip('删掉了这条记录（档案内容没变）', false); },
       resetok: function (ctx, id) {
         var s = load(), c = s && find(s.chars, id), ok = asked('reset'); st.ask = null; if (!c || !ok) return;
-        c.content = c.content0; c.ledger = []; c.updatedAt = Date.now();
-        if (keep(s)) { tip('「' + c.name + '」恢复成初始人设', false); if (c.lore) project([id]); }
+        var previousStory=c.content; c.content = c.content0; c.ledger = []; c.updatedAt = Date.now();
+        if (keep(s)) { syncStory(c,previousStory); tip('「' + c.name + '」恢复成初始人设', false); if (c.lore) project([id]); }
       },
       wipeok: function (ctx, id) { var s = load(), c = s && find(s.chars, id), ok = asked('wipe'); st.ask = null; if (!c || !ok) return; c.ledger = []; if (keep(s)) tip('清空了「' + c.name + '」的成长记录', false); },
       baseok: function (ctx, id) { var s = load(), c = s && find(s.chars, id), ok = asked('base'); st.ask = null; if (!c || !ok) return; c.content0 = c.content; if (keep(s)) tip('「' + c.name + '」现在的档案设为了初始人设', false); },
@@ -951,10 +1011,10 @@
         if (!name) { tip('名字不能空着', true); return; }
         if (s.chars.some(function (x) { return x.id !== id && x.name === name; })) { tip('档案里已经有另一个「' + name + '」', true); return; }
         if (content.length < 10) { tip('档案正文太短了', true); return; }
-        var changed = content !== c.content; // 初始人设不跟着换（改个错字不该丢掉恢复点），要换用「设为初始人设」
+        var previousStory=c.content; var changed = content !== c.content; // 初始人设不跟着换（改个错字不该丢掉恢复点），要换用「设为初始人设」
         c.name = name; c.gender = f.gender; c.keywords = keywords(String(f.kw || '').split(/[,，、;；\n]+/), name); c.content = content; c.truncated = c.truncated && !changed; c.updatedAt = Date.now();
         st.ask = null; st.form = null;
-        if (keep(s)) { tip('「' + name + '」的档案已保存', false); if (c.lore) project([id]); }
+        if (keep(s)) { syncStory(c,previousStory); tip('「' + name + '」的档案已保存', false); if (c.lore) project([id]); }
       },
       delok: function (ctx, id) {
         var s = load(), c = s && find(s.chars, id), ok = asked('del'), stale = c && loreState(c) === 'extra'; st.ask = null; if (!c || !ok) return;

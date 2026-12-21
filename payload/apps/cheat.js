@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: cheat (金手指) · v1.2.8 · hash=bb293a17f3dc · minShellApi=1 */
+/* UniPhone Runtime App Module: cheat (金手指) · v1.2.8 · hash=ef65503c462b · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("cheat", { id: "cheat", name: "金手指", version: "1.2.8", hash: "bb293a17f3dc", minShellApi: 1 }, function (__twEnv) {
+  reg("cheat", { id: "cheat", name: "金手指", version: "1.2.8", hash: "ef65503c462b", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/cheat.js ---- */
 /* 金手指 / 世界调试（契约 APP · 第 29 APP）
@@ -160,7 +160,10 @@
     if (!isObj(targetData)) return Promise.reject(new Error('快照数据不是有效对象'));
     var cur = readBase({});
     if (window.__isphVars && typeof window.__isphVars.set === 'function') {
-      return window.__isphVars.set([], clone(targetData), { before: clone(cur) }).then(function () { notifySync([], 'rollback'); });
+      var next = clone(targetData);
+      // 联动的只读镜像由真实变量重新生成，不回写历史镜像。
+      if (cur.资料库 && cur.资料库.手机补充 && next.资料库) next.资料库 = clone(cur.资料库);
+      return window.__isphVars.set([], next, { before: clone(cur) }).then(function () { notifySync([], 'rollback'); });
     }
     return Promise.reject(new Error('宿主变量桥未就绪，未执行回滚'));
   }
@@ -199,6 +202,7 @@
     h += '<div class="ch-main"><span class="ch-k">' + escH(key) + '</span><span class="ch-type is-' + tag[0] + '">' + escH(tag[1]) + '</span>';
     if (!isBranch) h += '<span class="ch-v">' + escH(previewVal(val)) + '</span>';
     h += '</div>';
+    if (ctx.S?.资料库?.手机补充 && pathArr[0] === '资料库') h += '<small>只读</small></div>'; else {
     h += '<div class="ch-ops">';
     if (isObj(val)) {
       h += '<button type="button" class="ch-op" title="新增子键" data-ph-act="' + ctx.act('openadd', pk) + '">+键</button>';
@@ -208,6 +212,7 @@
       h += '<button type="button" class="ch-op is-del" title="删除此节点" data-ph-act="' + ctx.act('askdel', pk) + '">删</button>';
     }
     h += '</div></div>';
+    }
     if (isBranch && isOpen) {
       h += '<div class="ch-children">';
       if (Array.isArray(val)) {
@@ -251,7 +256,7 @@
       return h;
     }
 
-    var treeHtml = '';
+    var treeHtml = base.资料库?.手机补充 ? '<p class="ch-note">资料库分支仅供查看。可写项目按联动规则保存，快照只能恢复可写项目。</p>' : '';
     keys.forEach(function (k) { treeHtml += renderNode(ctx, [k], k, base[k], 0, q); });
     if (!treeHtml) {
       h += TW.ui.empty('search', '没有匹配的变量节点', '换个关键词或清空搜索试试。');
