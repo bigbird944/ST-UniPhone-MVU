@@ -1,11 +1,11 @@
 {
-  "display_name": "UniPhone 通用套件与注入器",
+  "display_name": "UP 小手机 · 资料库联动试验版（原版 v1.2.8）",
   "loading_order": 100,
   "js": "index.js",
   "css": "style.css",
   "author": "TavernWeave UniPhone",
   "version": "1.2.8",
-  "homePage": "https://github.com/LiarMTTT/ST-UniPhone",
-  "auto_update": true,
+  "homePage": "https://github.com/bigbird944/ST-UniPhone-MVU",
+  "auto_update": false,
   "minimum_client_version": "1.14.0"
 }

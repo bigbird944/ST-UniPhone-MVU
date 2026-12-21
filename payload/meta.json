@@ -2,7 +2,7 @@
   "schema": "tavernweave/uniphone-extension-payload/v4",
   "extensionId": "tw-uniphone-suite",
   "version": "1.2.8",
-  "buildLabel": "UniPhone v1.2.8",
+  "buildLabel": "UP 小手机 · 资料库联动试验版（原版 v1.2.8）",
   "builtAt": "2026-12-17T10:23:12.975Z",
   "modular": true,
   "shellApiVersion": 2,
@@ -54,7 +54,7 @@
     "dn": "79987c76661d",
     "paint": "d32cb3faff42",
     "diy": "8fb3da1c5934",
-    "cheat": "0b53d7be2f34"
+    "cheat": "bb293a17f3dc"
   },
   "appCatalog": [
     {
@@ -341,10 +341,10 @@
       "id": "cheat",
       "name": "金手指",
       "impl": "contract",
-      "hash": "0b53d7be2f34",
+      "hash": "bb293a17f3dc",
       "minShellApi": 1,
       "hasCss": true,
-      "jsBytes": 32553,
+      "jsBytes": 32258,
       "cssBytes": 7202
     }
   ],

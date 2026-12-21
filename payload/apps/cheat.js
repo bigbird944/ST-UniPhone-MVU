@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: cheat (金手指) · v1.2.8 · hash=0b53d7be2f34 · minShellApi=1 */
+/* UniPhone Runtime App Module: cheat (金手指) · v1.2.8 · hash=bb293a17f3dc · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("cheat", { id: "cheat", name: "金手指", version: "1.2.8", hash: "0b53d7be2f34", minShellApi: 1 }, function (__twEnv) {
+  reg("cheat", { id: "cheat", name: "金手指", version: "1.2.8", hash: "bb293a17f3dc", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/cheat.js ---- */
 /* 金手指 / 世界调试（契约 APP · 第 29 APP）
@@ -158,22 +158,12 @@
 
   function restoreFullObject(targetData) {
     if (!isObj(targetData)) return Promise.reject(new Error('快照数据不是有效对象'));
-    var keys = Object.keys(targetData);
     var cur = readBase({});
-    var removeKeys = Object.keys(cur).filter(function (k) {
-      return k.indexOf('__tw') !== 0 && !Object.prototype.hasOwnProperty.call(targetData, k);
-    });
-    var p = Promise.resolve();
-    keys.forEach(function (k) {
-      if (k.indexOf('__tw') === 0) return;
-      p = p.then(function () { return TW.vars.set([k], clone(targetData[k])); });
-    });
-    removeKeys.forEach(function (k) {
-      p = p.then(function () { return TW.vars.remove([k]).catch(function () {}); });
-    });
-    return p.then(function () { notifySync([], 'rollback'); });
+    if (window.__isphVars && typeof window.__isphVars.set === 'function') {
+      return window.__isphVars.set([], clone(targetData), { before: clone(cur) }).then(function () { notifySync([], 'rollback'); });
+    }
+    return Promise.reject(new Error('宿主变量桥未就绪，未执行回滚'));
   }
-
   /* ---- 视图 0：可视化变量树 ---- */
   function nodeMatches(pathArr, key, val, q) {
     if (!q) return true;
