@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: memory (近期事件) · v1.2.8 · hash=0d66d80a4be0 · minShellApi=1 */
+/* UniPhone Runtime App Module: memory (近期事件) · v1.2.8 · hash=c97a614de3ac · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("memory", { id: "memory", name: "近期事件", version: "1.2.8", hash: "0d66d80a4be0", minShellApi: 1 }, function (__twEnv) {
+  reg("memory", { id: "memory", name: "近期事件", version: "1.2.8", hash: "c97a614de3ac", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/memory.js ---- */
 /* 近期事件 · MVU 记忆系统（星月 2.5.0 近期事件 10 字段 + 阶段归档压缩 + 记忆体检 + 世界搜索/事件生成）
@@ -214,6 +214,18 @@
     } catch (e) {}
   }
 
+  function parseArchive(raw) {
+    if (hasContentControlTags(raw)) throw new Error('归档包含变量控制标记，原事件保留');
+    var data = phParseJsonFormat(raw, 'object').value;
+    if (!data || typeof data.摘要 !== 'string' || !data.摘要.trim()) throw new Error('模型未返回有效摘要，原事件保留');
+    for (var k of ['摘要','影响','后续钩子']) {
+      if (!(k in data)) continue;
+      if (typeof data[k] !== 'string' || hasContentControlTags(data[k])) throw new Error('归档字段无效，原事件保留');
+      data[k] = data[k].trim();
+    }
+    return data;
+  }
+
   function commitArchive(plan, customSummary) {
     var obj = Object.assign({}, plan.archiveObj);
     if (customSummary) {
@@ -221,11 +233,12 @@
       if (customSummary.影响) obj.影响 = String(customSummary.影响).slice(0, 360);
       if (customSummary.后续钩子) obj.后续钩子 = String(customSummary.后续钩子).slice(0, 300);
     }
-    var p = TW.vars.set(['近期事件', plan.archiveId], obj);
-    plan.toArchive.forEach(function (x) {
-      if (x.key !== plan.archiveId) {
-        p = p.then(function () { return TW.vars.remove(['近期事件', x.key]).catch(function () {}); });
-      }
+    var p = TW.vars.set(['近期事件'], function (events) {
+      if (plan.scope !== chatScopeId() || JSON.stringify(events) !== plan.snapshot)
+        throw new Error('聊天或事件已变化，请重新压缩');
+      plan.toArchive.forEach(function (x) { delete events[x.key]; });
+      events[plan.archiveId] = obj;
+      return events;
     });
     return p.then(function () {
       notifySync(['近期事件']);
@@ -302,7 +315,7 @@
     var all = events(S);
     var h = toolbar(all, ctx);
     if (st.tip) h += TW.ui.status(st.tip, st.bad);
-    if (!all.length) return h + TW.ui.empty('clock', '最近风平浪静', '点上方「+ 记一笔」手动记录，或在 ST 插件面板启用「MVU 记忆模块」让剧情自动同步。');
+    if (!all.length) return h + TW.ui.empty('clock', '最近风平浪静', window.__mvkFullPhoneActive?.() ? '这里显示资料库摘要，也可点「+ 记一笔」手动记录。' : '点上方「+ 记一笔」手动记录，或在 ST 插件面板启用「MVU 记忆模块」让剧情自动同步。');
     if (st.type && !all.some(function (x) { return x.type === st.type; })) st.type = '';
     if (st.day != null && !all.some(function (x) { return x.when.day === st.day; })) st.day = null;
     var list = all.filter(function (x) { return (st.day == null || x.when.day === st.day) && (!st.type || x.type === st.type); });
@@ -511,6 +524,8 @@
       },
       docompress: function (ctx, modeKind) {
         var plan = buildCompressionPlan(ctx.S);
+        plan.snapshot = JSON.stringify(ctx.S.近期事件);
+        plan.scope = chatScopeId();
         if (!plan.toArchive.length) { st.sheet = null; tip('当前没有需要压缩的旧事件'); return; }
         if (modeKind !== 'ai') {
           st.busy = true;
@@ -532,7 +547,7 @@
             return;
           }
           st.busy = true; tip('正在调用模型压缩阶段摘要…'); TW.redraw('memory');
-          var lines = plan.toArchive.map(function (x) {
+          var lines = (plan.existingArchive ? [plan.existingArchive].concat(plan.toArchive) : plan.toArchive).map(function (x) {
             return x.key + ' [' + text(x.e.时间) + ' ' + text(x.e.地点) + ' ' + text(x.e.参与者) + '] ' + text(x.e.摘要) + ' | 影响：' + text(x.e.影响) + ' | 钩子：' + text(x.e.后续钩子);
           }).join('\n');
           TW.diy.callModel(
@@ -540,10 +555,7 @@
             lines,
             'tw.memory.compress'
           ).then(function (raw) {
-            var parsed = null;
-            var m = /\{[\s\S]*\}/.exec(String(raw || ''));
-            if (m) { try { parsed = JSON.parse(m[0]); } catch (e) {} }
-            return commitArchive(plan, parsed);
+            return commitArchive(plan, parseArchive(raw));
           }).then(function () {
             st.busy = false; st.sheet = null;
             tip('已完成 AI 深度摘要归档：合并 ' + plan.toArchive.length + ' 条旧事件 → ' + plan.archiveId);

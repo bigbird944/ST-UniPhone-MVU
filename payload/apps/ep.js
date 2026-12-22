@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: ep (ero power) · v1.2.8 · hash=b4d8526d290a · minShellApi=1 */
+/* UniPhone Runtime App Module: ep (ero power) · v1.2.8 · hash=82e7273192b0 · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("ep", { id: "ep", name: "ero power", version: "1.2.8", hash: "b4d8526d290a", minShellApi: 1 }, function (__twEnv) {
+  reg("ep", { id: "ep", name: "ero power", version: "1.2.8", hash: "82e7273192b0", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/ep.js ---- */
 /* ero power（契约 APP，新写）
@@ -34,7 +34,6 @@
 
   // 变量树里的法则；没有 ero_power 时返回 null
   function catalog(S) {
-    if (!S?.资料库?.手机补充) return null;
     for (var w=window,i=0;i<4;i++,w=w.parent) {
       if (w.__mvkPowerDex) return w.__mvkPowerDex();
       if (w===w.parent) break;
@@ -43,7 +42,7 @@
   }
   function rules(S) {
     var book=catalog(S);
-    if (book) {
+    if (book && S?.资料库?.手机补充) {
       const rules=book.map(r=>({...r,effect:r.on?r.live:r.effect}));
       for(const [name,r] of Object.entries(S.ero_power||{})){
         if(r?.开启===true&&!rules.some(row=>row.name===name))
@@ -87,6 +86,12 @@
     id: 'ep',
     view: function (ctx) {
       var list = rules(ctx.S);
+      const preview = !ctx.S?.资料库?.手机补充 && catalog(ctx.S);
+      if (preview) {
+        return TW.ui.head('ero power', '只读预览', [], ctx.back) +
+          TW.ui.status('尚未读到本层全面向变量。请检查酒馆助手和 MVU 是否已启动，变量就绪后再打开本页。', true) +
+          '<div class="ep-board">' + preview.map(r=>'<article class="ep-tile"><div class="ep-tile-main"><b>'+esc(r.name)+'</b><p>'+esc(r.effect)+'</p></div></article>').join('') + '</div>';
+      }
       if (!list) return TW.ui.head('ero power', '', [], ctx.back) + TW.ui.empty('flame', '变量树里没有 ero_power', '这张卡还没带上 ero power 的变量，带上后（默认 11 条法则）就能在这里开关。');
       var n = list.filter(function (r) { return r.on; }).length;
       if (!list.length) return TW.ui.head('ero power', '', [], ctx.back) + TW.ui.empty('flame', '还没有法则', '卡作者可以在变量 ero_power 下加法则：每条 { 开启, 效果 }。');

@@ -1799,7 +1799,14 @@ function applyPhoneEdit(s, path, value, { remove = false, before, summaries = []
       if (own(v,"积分")) out.手机补充.积分 = v.积分;
       return;
     }
-    if (root === '近期事件' && size === 2 && path.length === 2 && a.length <= 120) {
+    // 阶段归档将新摘要和旧事件的隐藏标记合并为一次楼层写入。
+    if (root === '近期事件' && size === 1 && path.length === 1 && object(v)) {
+      for (const key of new Set([...Object.keys(old), ...Object.keys(v)])) {
+        write([root,key],old[key],own(v,key) ? v[key] : undefined);
+      }
+      return;
+    }
+    if (root === '近期事件' && size === 2 && path.length >= 1 && a.length <= 120) {
       const changes = out.手机补充.事件批注 ??= {};
       const source = summaries.findLast(x => !x.gone && '第'+x.floor+'楼' === a);
       if (v === undefined) {
@@ -1987,7 +1994,34 @@ function profileFields(input, contacts) {
   return result;
 }
 
-    // 取联动卡当前世界的任务相关资料。不要将整个手机视图、图鉴、角色私密档案附到独立请求。
+    // 只读取最终答复。思考内容可能包含示例 JSON，不能拿来生成物品或写角色。
+function phoneAiReply(raw, direct, id) {
+  const choice = direct ? raw?.choices?.[0] : null;
+  const message = choice?.message;
+  const finishReason = choice?.finish_reason || '';
+  if (direct && raw?.error) throw new Error('模型接口返回错误，请检查模型、额度和接口配置');
+  if (direct && !choice) throw new Error('接口没有返回聊天补全结果，请检查是否兼容 /chat/completions');
+  if (finishReason === 'content_filter' || message?.refusal) throw new Error('模型拒绝了这次请求，未写入结果');
+  const truncated = /^(length|max_?tokens?)$/i.test(finishReason);
+  // 星探自身会加长回复并重试。其余应用禁止把截断的片段当成成功结果。
+  if (truncated && !/^tw\.nr\.(card|grow)\./.test(id)) throw new Error('模型回复达到长度上限，请减少生成数量或增加输出额度');
+  const content = direct ? message?.content ?? choice.text : raw;
+  let text = Array.isArray(content) ? content.map(part => {
+    if (typeof part === 'string') return part;
+    if (['text','output_text'].includes(part?.type) && typeof part.text === 'string') return part.text;
+    return '';
+  }).join('') : typeof content === 'string' ? content : '';
+  text = text.trim();
+  while (/^<(think|thinking|reasoning)>/i.test(text)) {
+    const block = /^<(think|thinking|reasoning)>[\s\S]*?<\/\1>/i.exec(text);
+    if (!block) throw new Error('模型思考段未结束，未取得完整正文');
+    text = text.slice(block[0].length).trimStart();
+  }
+  if (!text && !truncated) throw new Error('模型没有返回正文，请检查输出额度和接口返回格式');
+  return {text, finishReason};
+}
+
+// 取联动卡当前世界的任务相关资料。不要将整个手机视图、图鉴、角色私密档案附到独立请求。
 function phoneAiRequest(req, view) {
   if (!view?.资料库?.手机补充) return req;
   const id=String(req.generationId || req.tag || '');
@@ -2123,7 +2157,7 @@ function editPowers(defaults,saved,floor,command) {
     const powers = {"常识合理化力场":{"开启":false,"效果":"主角身边的人会把主角做出、提出的任何反常言行理解为合乎常识的普通事，不察觉违和、不质疑、不报警，反应以「这很正常」为前提自然延续。"},"周围声学屏障":{"开启":false,"效果":"以主角为中心的近距离范围内发出的声音不会传到范围之外；外面的人听不到里面的动静，也不会被声音引来。"},"求职必过与职权支配":{"开启":false,"效果":"主角应聘任何职位都会被录用；在其所在的组织里，同事与上级把主角在工作事务上的安排视为正当的职权要求并照办。"},"谨遵医嘱绝对服从":{"开启":false,"效果":"主角以医生、医护或健康顾问身份提出的建议或要求，对方会当作专业医嘱认真照做，不怀疑其合理性。"},"摄像头绝对光学隐形":{"开启":false,"效果":"任何摄像头、监控、相机与手机镜头都记录不到主角，画面里主角所在的位置只显示背景；肉眼看主角一切正常。"},"跨屏触摸与气味传导":{"开启":false,"效果":"在视频通话、直播等屏幕交流中，主角可以让手指的触碰与身上的气味穿过屏幕传到对方那一侧，对方能真实感受到。"},"催眠波段：常识置换":{"开启":false,"效果":"主角对某人明确说出一条新的「常识」后，对方会把它当作自己一直知道的常识接受并照此行事，不记得被改变过。"},"时间停止力场就绪":{"开启":false,"效果":"主角可以随时宣告时间停止与恢复；停止期间除主角外的人与物都静止且没有知觉，恢复后他们不会察觉停止发生过。"},"心理学隐身与存在抹除":{"开启":false,"效果":"周围的人会下意识地忽略主角的存在，即使看见也不留下印象；主角主动与某人互动时，对方才会注意到他。"},"深眠锁定与感官映射":{"开启":false,"效果":"主角可以让已经入睡的人保持深度睡眠、不被外界惊醒，并能同步感受到对方此刻的触觉、温度等感官。"},"特权许可证：无条件顺从":{"开启":false,"效果":"主角出示其「特权许可证」后，看到它的人会把主角提出的要求当作最高权限的正当命令执行。"}};
     function catalog(stat) {
       if (!active()) return null;
-      return isFullPhone(stat) ? powerBook(powers,getCtx()?.chatMetadata?.mvk_power_dex,stat.手机补充.ero_power) : null;
+      return powerBook(powers,getCtx()?.chatMetadata?.mvk_power_dex,isFullPhone(stat) ? stat.手机补充.ero_power : {});
     }
     function project(stat) { return isFullPhone(stat) ? fullPhoneView(stat, notes()) : {}; }
     function rawPath(path) {
@@ -2215,7 +2249,7 @@ function editPowers(defaults,saved,floor,command) {
       refreshMountedPhone();
       return true;
     }
-    return { active, enabled, project, save, catalog, phoneAiRequest };
+    return { active, enabled, project, save, catalog, phoneAiRequest, phoneAiReply };
   })();
   // 动态识别当前扩展真实目录（兼容 GitHub 任意仓库名安装，彻底避免 404）
   const EXT_BASE = (() => {
@@ -2944,6 +2978,9 @@ function editPowers(defaults,saved,floor,command) {
   function resolveAppModulePlan(appInfo, cached, policy, adaptedMap, shellApiVersion) {
     const id = String(appInfo.id || '');
     const latestHash = String(appInfo.hash || '');
+    if (fullKit.active() && cached && cached.hash !== latestHash) {
+      return { id, useCached: false, preserveSnapshot: true, status: 'forced-compat', reasons: ['全面向使用与当前联动版配套的应用，保留原快照'] };
+    }
     const hasCache = !!(cached && typeof cached.js === 'string' && cached.js.length > 0 && cached.hash);
     if (!hasCache) {
       return { id, useCached: false, status: 'latest', reasons: [] };
@@ -3026,7 +3063,7 @@ function editPowers(defaults,saved,floor,command) {
         hash: appInfo.hash,
         source: plan.status,
       });
-      await idbPutAppSnapshot({
+      if (!plan.preserveSnapshot) await idbPutAppSnapshot({
         id,
         name: appInfo.name || id,
         version: meta.version || EXT_VERSION,
@@ -6333,9 +6370,9 @@ function editPowers(defaults,saved,floor,command) {
       },
       async generate(req) {
 
+        if (req?.tag && typeof req.user==='string' && !req.messages)
+          req={...req,generationId:req.generationId || req.tag+'.'+Date.now(),messages:[{role:'user',content:req.user}]};
         if (req && fullKit.active()) {
-          if (req.tag && typeof req.user==='string' && !req.messages)
-            req={...req,generationId:req.tag+'.'+Date.now(),messages:[{role:'user',content:req.user}]};
           req=fullKit.phoneAiRequest(req,window.__isphStatBridge?.());
         }
         req = req || {};
@@ -6347,7 +6384,7 @@ function editPowers(defaults,saved,floor,command) {
         const ac = new AbortController();
         pending[id] = ac;
         const guard = () => {
-          if (ac.signal.aborted || pending[id] !== ac || (isReply && (scope !== currentChatScopeKey() || seq !== mountSeq))) {
+          if (ac.signal.aborted || pending[id] !== ac || scope !== currentChatScopeKey() || seq !== mountSeq) {
             throw new Error('已取消生成或切换了聊天，未使用旧会话的结果');
           }
         };
@@ -6367,24 +6404,30 @@ function editPowers(defaults,saved,floor,command) {
             const res = await fetch(cfg.apiurl.replace(/\/+$/, '') + '/chat/completions', {
               method: 'POST', signal: ac.signal,
               headers: Object.assign({ 'Content-Type': 'application/json' }, key ? { Authorization: 'Bearer ' + key } : {}),
-              body: JSON.stringify({ model: cfg.model, messages: msgs, max_tokens: Number(req.maxTokens) || cfg.maxTokens || 2048 }),
+              body: JSON.stringify({ model: cfg.model, messages: msgs, max_tokens: Math.max(1, Math.floor(Number(cfg.maxTokens) || Number(req.maxTokens) || 4096)) }),
             });
             if (!res.ok) throw new Error('模型接口报错 HTTP ' + res.status);
             const j = await res.json();
-            text = j?.choices?.[0]?.message?.content;
+            text = j;
           } else {
             if (typeof ctx?.generateRaw !== 'function') throw new Error('酒馆当前生成接口不可用，请在小手机「设置 → 通用」配置独立模型');
             // ST 接受角色消息数组。只传正文会把联系人回复误作玩家发言。
-            if (isReply) {
+            {
               // generateRaw 会解释宏。历史消息与档案只是文本，不能执行其中的酒馆指令。
               system = system.replace(/\{\{/g, '｛｛');
               for (const m of msgs) m.content = m.content.replace(/\{\{/g, '｛｛');
             }
             const prompt = isReply ? msgs : msgs.map(m => m.content).join('\n\n');
-            text = await ctx.generateRaw({ prompt, systemPrompt: system });
+            // 聊天补全保留结束原因，避免按角色名清理结构化正文。
+            if (ctx.mainApi === 'openai' && typeof ctx.generateRawData === 'function') {
+              const data = await ctx.generateRawData({ prompt: msgs, systemPrompt: system });
+              guard();
+              return fullKit.phoneAiReply(data, true, id);
+            }
+            text = await ctx.generateRaw({ prompt, systemPrompt: system, trimNames: false });
           }
           guard();
-          return { text: String(text || '') };
+          return fullKit.phoneAiReply(text, direct, id);
         } finally {
           if (pending[id] === ac) delete pending[id];
         }
@@ -6602,6 +6645,7 @@ function editPowers(defaults,saved,floor,command) {
     const hw = helperWindow || null;
     const saved = {};
     setGlobal('__mvkPowerDex', () => fullKit.catalog(readLatestFloorStatData()?.stat));
+    setGlobal('__mvkFullPhoneActive', fullKit.active);
     function setGlobal(key, val) {
       saved[key] = Object.prototype.hasOwnProperty.call(window, key) ? { had: true, val: window[key] } : { had: false };
       window[key] = val;

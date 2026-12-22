@@ -4194,6 +4194,7 @@ TW.ui = (function () {
   }
 
   function seedMissingInit(onlyAppIds) {
+    if (window.__mvkFullPhoneActive?.()) return Promise.resolve({ seeded: [] });
     try {
       var varsApi = window.__isphVars;
       var statFn = window.__isphStatBridge;

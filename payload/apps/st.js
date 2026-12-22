@@ -1,7 +1,7 @@
-/* UniPhone Runtime App Module: st (设置) · v1.2.8 · hash=004af46b08db · minShellApi=1 */
+/* UniPhone Runtime App Module: st (设置) · v1.2.8 · hash=2e727181cf56 · minShellApi=1 */
 (function (reg) {
   if (typeof reg !== 'function') return;
-  reg("st", { id: "st", name: "设置", version: "1.2.8", hash: "004af46b08db", minShellApi: 1 }, function (__twEnv) {
+  reg("st", { id: "st", name: "设置", version: "1.2.8", hash: "2e727181cf56", minShellApi: 1 }, function (__twEnv) {
     with (__twEnv) {
 /* ---- apps/st.js ---- */
 /* 设置（契约 APP，替代外壳旧 appST / settingsPanel / 沙盒临时注入的 mountPanel）
@@ -262,7 +262,8 @@
     var enabledCnt = APPS.filter(function (a) { return isAppVisible(a.id); }).length;
     var allOn = enabledCnt === APPS.length;
     var lay = activeLayout(uiDraft).appLayout || {};
-    var vr = (typeof TW !== 'undefined' && TW.varRules) ? TW.varRules : null;
+    var managed = window.__mvkFullPhoneActive?.();
+    var vr = !managed && typeof TW !== 'undefined' ? TW.varRules : null;
     var compiled = vr ? vr.compile() : { enabled: false, activeApps: [], disabledRuleApps: [], savedChars: 0, charCount: 0, promptText: '' };
     var syncOn = vr ? vr.isSyncEnabled() : false;
 
@@ -273,13 +274,13 @@
     var brCnt = (compiled.bridgedApps && compiled.bridgedApps.length) || 0;
     var mgCnt = (compiled.mergedApps && compiled.mergedApps.length) || 0;
     var bridgeTag = (brCnt || mgCnt) ? (' · 搭桥' + brCnt + '/合并' + mgCnt) : '';
-    var subLine = syncOn
+    var subLine = managed ? ('已显示 ' + enabledCnt + '/' + APPS.length + ' · 变量规则由资料库管理，开关只改变图标显示') : syncOn
       ? ('已启用 ' + enabledCnt + '/' + APPS.length + bridgeTag + ' · 变量提示词约 ' + compiled.charCount + ' 字' + (compiled.savedChars ? ('（共省 ' + compiled.savedChars + ' 字）') : ''))
       : ('已启用 ' + enabledCnt + '/' + APPS.length + ' · 已暂停变量提示词注入（仅隐藏图标）');
 
     var h = '<section class="st-card st-apps-hero" data-tw-app-manager>' +
-      '<div class="st-card-h"><div><b>应用与变量提示词联动</b><small class="st-block-sub">' + esc(subLine) + '</small></div>' +
-      TW.ui.btn('全部显示', ctx.act('appsreset'), 'tonal', 'refresh', { disabled: allOn && syncOn }) + '</div>' +
+      '<div class="st-card-h"><div><b>' + (managed ? '应用显示' : '应用与变量提示词联动') + '</b><small class="st-block-sub">' + esc(subLine) + '</small></div>' +
+      TW.ui.btn('全部显示', ctx.act('appsreset'), 'tonal', 'refresh', { disabled: allOn && (managed || syncOn) }) + '</div>' +
       (vr ? (
         '<div class="st-varsync-bar">' +
           '<div class="st-varsync-row">' +
@@ -312,7 +313,7 @@
             : ('<em class="st-rule-chip' + (on && syncOn ? ' is-on' : '') + '">' + (on && syncOn ? ('提示词 ~' + spec.chars + '字') : '已省 ' + spec.chars + '字') + '</em>');
       return '<div class="st-app-cell' + (on ? '' : ' st-app-off') + '">' +
         ic(a, 24, 7) +
-        '<div class="st-app-meta"><b>' + esc(a.n) + '</b><small>' + esc(where) + ' ' + ruleBadge + '</small></div>' +
+        '<div class="st-app-meta"><b>' + esc(a.n) + '</b><small>' + esc(where) + ' ' + (managed ? '' : ruleBadge) + '</small></div>' +
         (a.id === 'st' ? '<span class="st-lock">常驻</span>' : TW.ui.toggle(on, (on ? '隐藏 ' : '显示 ') + a.n, ctx.act('apptoggle', a.id))) +
       '</div>';
     }).join('') + '</div>';
@@ -320,7 +321,7 @@
   }
 
   function renderVarPreviewOverlay(ctx) {
-    if (!st.previewRules || typeof TW === 'undefined' || !TW.varRules) return '';
+    if (window.__mvkFullPhoneActive?.() || !st.previewRules || typeof TW === 'undefined' || !TW.varRules) return '';
     var c = TW.varRules.compile();
     var body = '<div class="st-varprev">' +
       '<div class="st-varprev-meta">' +
@@ -407,10 +408,11 @@
       },
       apptoggle: function (ctx, id) {
         if (!id || id === 'st') return;
-        setAppVisible(id, !isAppVisible(id));
+        setAppVisible(id, !isAppVisible(id), window.__mvkFullPhoneActive?.());
         st.varTip = '';
       },
       appsreset: function () {
+        if (window.__mvkFullPhoneActive?.()) { resetHiddenApps(true); st.varTip = ''; return; }
         if (TW.varRules) TW.varRules.applyPreset('all');
         else resetHiddenApps();
         st.varTip = '已恢复全部应用并重新同步变量提示词组';

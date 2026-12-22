@@ -7192,6 +7192,7 @@ TW.ui = (function () {
   }
 
   function seedMissingInit(onlyAppIds) {
+    if (window.__mvkFullPhoneActive?.()) return Promise.resolve({ seeded: [] });
     try {
       var varsApi = window.__isphVars;
       var statFn = window.__isphStatBridge;
@@ -14839,7 +14840,6 @@ if (typeof TW !== 'undefined') {
 
   // 变量树里的法则；没有 ero_power 时返回 null
   function catalog(S) {
-    if (!S?.资料库?.手机补充) return null;
     for (var w=window,i=0;i<4;i++,w=w.parent) {
       if (w.__mvkPowerDex) return w.__mvkPowerDex();
       if (w===w.parent) break;
@@ -14848,7 +14848,7 @@ if (typeof TW !== 'undefined') {
   }
   function rules(S) {
     var book=catalog(S);
-    if (book) {
+    if (book && S?.资料库?.手机补充) {
       const rules=book.map(r=>({...r,effect:r.on?r.live:r.effect}));
       for(const [name,r] of Object.entries(S.ero_power||{})){
         if(r?.开启===true&&!rules.some(row=>row.name===name))
@@ -14892,6 +14892,12 @@ if (typeof TW !== 'undefined') {
     id: 'ep',
     view: function (ctx) {
       var list = rules(ctx.S);
+      const preview = !ctx.S?.资料库?.手机补充 && catalog(ctx.S);
+      if (preview) {
+        return TW.ui.head('ero power', '只读预览', [], ctx.back) +
+          TW.ui.status('尚未读到本层全面向变量。请检查酒馆助手和 MVU 是否已启动，变量就绪后再打开本页。', true) +
+          '<div class="ep-board">' + preview.map(r=>'<article class="ep-tile"><div class="ep-tile-main"><b>'+esc(r.name)+'</b><p>'+esc(r.effect)+'</p></div></article>').join('') + '</div>';
+      }
       if (!list) return TW.ui.head('ero power', '', [], ctx.back) + TW.ui.empty('flame', '变量树里没有 ero_power', '这张卡还没带上 ero power 的变量，带上后（默认 11 条法则）就能在这里开关。');
       var n = list.filter(function (r) { return r.on; }).length;
       if (!list.length) return TW.ui.head('ero power', '', [], ctx.back) + TW.ui.empty('flame', '还没有法则', '卡作者可以在变量 ero_power 下加法则：每条 { 开启, 效果 }。');
@@ -17853,6 +17859,18 @@ if (typeof TW !== 'undefined') {
     } catch (e) {}
   }
 
+  function parseArchive(raw) {
+    if (hasContentControlTags(raw)) throw new Error('归档包含变量控制标记，原事件保留');
+    var data = phParseJsonFormat(raw, 'object').value;
+    if (!data || typeof data.摘要 !== 'string' || !data.摘要.trim()) throw new Error('模型未返回有效摘要，原事件保留');
+    for (var k of ['摘要','影响','后续钩子']) {
+      if (!(k in data)) continue;
+      if (typeof data[k] !== 'string' || hasContentControlTags(data[k])) throw new Error('归档字段无效，原事件保留');
+      data[k] = data[k].trim();
+    }
+    return data;
+  }
+
   function commitArchive(plan, customSummary) {
     var obj = Object.assign({}, plan.archiveObj);
     if (customSummary) {
@@ -17860,11 +17878,12 @@ if (typeof TW !== 'undefined') {
       if (customSummary.影响) obj.影响 = String(customSummary.影响).slice(0, 360);
       if (customSummary.后续钩子) obj.后续钩子 = String(customSummary.后续钩子).slice(0, 300);
     }
-    var p = TW.vars.set(['近期事件', plan.archiveId], obj);
-    plan.toArchive.forEach(function (x) {
-      if (x.key !== plan.archiveId) {
-        p = p.then(function () { return TW.vars.remove(['近期事件', x.key]).catch(function () {}); });
-      }
+    var p = TW.vars.set(['近期事件'], function (events) {
+      if (plan.scope !== chatScopeId() || JSON.stringify(events) !== plan.snapshot)
+        throw new Error('聊天或事件已变化，请重新压缩');
+      plan.toArchive.forEach(function (x) { delete events[x.key]; });
+      events[plan.archiveId] = obj;
+      return events;
     });
     return p.then(function () {
       notifySync(['近期事件']);
@@ -17941,7 +17960,7 @@ if (typeof TW !== 'undefined') {
     var all = events(S);
     var h = toolbar(all, ctx);
     if (st.tip) h += TW.ui.status(st.tip, st.bad);
-    if (!all.length) return h + TW.ui.empty('clock', '最近风平浪静', '点上方「+ 记一笔」手动记录，或在 ST 插件面板启用「MVU 记忆模块」让剧情自动同步。');
+    if (!all.length) return h + TW.ui.empty('clock', '最近风平浪静', window.__mvkFullPhoneActive?.() ? '这里显示资料库摘要，也可点「+ 记一笔」手动记录。' : '点上方「+ 记一笔」手动记录，或在 ST 插件面板启用「MVU 记忆模块」让剧情自动同步。');
     if (st.type && !all.some(function (x) { return x.type === st.type; })) st.type = '';
     if (st.day != null && !all.some(function (x) { return x.when.day === st.day; })) st.day = null;
     var list = all.filter(function (x) { return (st.day == null || x.when.day === st.day) && (!st.type || x.type === st.type); });
@@ -18150,6 +18169,8 @@ if (typeof TW !== 'undefined') {
       },
       docompress: function (ctx, modeKind) {
         var plan = buildCompressionPlan(ctx.S);
+        plan.snapshot = JSON.stringify(ctx.S.近期事件);
+        plan.scope = chatScopeId();
         if (!plan.toArchive.length) { st.sheet = null; tip('当前没有需要压缩的旧事件'); return; }
         if (modeKind !== 'ai') {
           st.busy = true;
@@ -18171,7 +18192,7 @@ if (typeof TW !== 'undefined') {
             return;
           }
           st.busy = true; tip('正在调用模型压缩阶段摘要…'); TW.redraw('memory');
-          var lines = plan.toArchive.map(function (x) {
+          var lines = (plan.existingArchive ? [plan.existingArchive].concat(plan.toArchive) : plan.toArchive).map(function (x) {
             return x.key + ' [' + text(x.e.时间) + ' ' + text(x.e.地点) + ' ' + text(x.e.参与者) + '] ' + text(x.e.摘要) + ' | 影响：' + text(x.e.影响) + ' | 钩子：' + text(x.e.后续钩子);
           }).join('\n');
           TW.diy.callModel(
@@ -18179,10 +18200,7 @@ if (typeof TW !== 'undefined') {
             lines,
             'tw.memory.compress'
           ).then(function (raw) {
-            var parsed = null;
-            var m = /\{[\s\S]*\}/.exec(String(raw || ''));
-            if (m) { try { parsed = JSON.parse(m[0]); } catch (e) {} }
-            return commitArchive(plan, parsed);
+            return commitArchive(plan, parseArchive(raw));
           }).then(function () {
             st.busy = false; st.sheet = null;
             tip('已完成 AI 深度摘要归档：合并 ' + plan.toArchive.length + ' 条旧事件 → ' + plan.archiveId);
@@ -23415,7 +23433,8 @@ TW.shop = (function () {
     var enabledCnt = APPS.filter(function (a) { return isAppVisible(a.id); }).length;
     var allOn = enabledCnt === APPS.length;
     var lay = activeLayout(uiDraft).appLayout || {};
-    var vr = (typeof TW !== 'undefined' && TW.varRules) ? TW.varRules : null;
+    var managed = window.__mvkFullPhoneActive?.();
+    var vr = !managed && typeof TW !== 'undefined' ? TW.varRules : null;
     var compiled = vr ? vr.compile() : { enabled: false, activeApps: [], disabledRuleApps: [], savedChars: 0, charCount: 0, promptText: '' };
     var syncOn = vr ? vr.isSyncEnabled() : false;
 
@@ -23426,13 +23445,13 @@ TW.shop = (function () {
     var brCnt = (compiled.bridgedApps && compiled.bridgedApps.length) || 0;
     var mgCnt = (compiled.mergedApps && compiled.mergedApps.length) || 0;
     var bridgeTag = (brCnt || mgCnt) ? (' · 搭桥' + brCnt + '/合并' + mgCnt) : '';
-    var subLine = syncOn
+    var subLine = managed ? ('已显示 ' + enabledCnt + '/' + APPS.length + ' · 变量规则由资料库管理，开关只改变图标显示') : syncOn
       ? ('已启用 ' + enabledCnt + '/' + APPS.length + bridgeTag + ' · 变量提示词约 ' + compiled.charCount + ' 字' + (compiled.savedChars ? ('（共省 ' + compiled.savedChars + ' 字）') : ''))
       : ('已启用 ' + enabledCnt + '/' + APPS.length + ' · 已暂停变量提示词注入（仅隐藏图标）');
 
     var h = '<section class="st-card st-apps-hero" data-tw-app-manager>' +
-      '<div class="st-card-h"><div><b>应用与变量提示词联动</b><small class="st-block-sub">' + esc(subLine) + '</small></div>' +
-      TW.ui.btn('全部显示', ctx.act('appsreset'), 'tonal', 'refresh', { disabled: allOn && syncOn }) + '</div>' +
+      '<div class="st-card-h"><div><b>' + (managed ? '应用显示' : '应用与变量提示词联动') + '</b><small class="st-block-sub">' + esc(subLine) + '</small></div>' +
+      TW.ui.btn('全部显示', ctx.act('appsreset'), 'tonal', 'refresh', { disabled: allOn && (managed || syncOn) }) + '</div>' +
       (vr ? (
         '<div class="st-varsync-bar">' +
           '<div class="st-varsync-row">' +
@@ -23465,7 +23484,7 @@ TW.shop = (function () {
             : ('<em class="st-rule-chip' + (on && syncOn ? ' is-on' : '') + '">' + (on && syncOn ? ('提示词 ~' + spec.chars + '字') : '已省 ' + spec.chars + '字') + '</em>');
       return '<div class="st-app-cell' + (on ? '' : ' st-app-off') + '">' +
         ic(a, 24, 7) +
-        '<div class="st-app-meta"><b>' + esc(a.n) + '</b><small>' + esc(where) + ' ' + ruleBadge + '</small></div>' +
+        '<div class="st-app-meta"><b>' + esc(a.n) + '</b><small>' + esc(where) + ' ' + (managed ? '' : ruleBadge) + '</small></div>' +
         (a.id === 'st' ? '<span class="st-lock">常驻</span>' : TW.ui.toggle(on, (on ? '隐藏 ' : '显示 ') + a.n, ctx.act('apptoggle', a.id))) +
       '</div>';
     }).join('') + '</div>';
@@ -23473,7 +23492,7 @@ TW.shop = (function () {
   }
 
   function renderVarPreviewOverlay(ctx) {
-    if (!st.previewRules || typeof TW === 'undefined' || !TW.varRules) return '';
+    if (window.__mvkFullPhoneActive?.() || !st.previewRules || typeof TW === 'undefined' || !TW.varRules) return '';
     var c = TW.varRules.compile();
     var body = '<div class="st-varprev">' +
       '<div class="st-varprev-meta">' +
@@ -23560,10 +23579,11 @@ TW.shop = (function () {
       },
       apptoggle: function (ctx, id) {
         if (!id || id === 'st') return;
-        setAppVisible(id, !isAppVisible(id));
+        setAppVisible(id, !isAppVisible(id), window.__mvkFullPhoneActive?.());
         st.varTip = '';
       },
       appsreset: function () {
+        if (window.__mvkFullPhoneActive?.()) { resetHiddenApps(true); st.varTip = ''; return; }
         if (TW.varRules) TW.varRules.applyPreset('all');
         else resetHiddenApps();
         st.varTip = '已恢复全部应用并重新同步变量提示词组';
